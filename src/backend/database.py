@@ -2,11 +2,47 @@
 MongoDB database configuration and setup for Mergington High School API
 """
 
-from pymongo import MongoClient
+import os
+from pymongo import MongoClient, errors as pymongo_errors
 from argon2 import PasswordHasher, exceptions as argon2_exceptions
 
-# Connect to MongoDB
-client = MongoClient('mongodb://localhost:27017/')
+try:
+    import mongomock
+except ImportError:
+    mongomock = None
+
+# Connect to MongoDB (fallback to in-memory mock when unavailable)
+MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
+
+
+def _create_client():
+    """
+    Create a MongoDB client, falling back to an in-memory mongomock client
+    if the real MongoDB server is unreachable.
+    """
+    try:
+        # Create a MongoClient and force an immediate connection check.
+        client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=2000)
+        try:
+            # Trigger server selection / connectivity check.
+            client.admin.command("ping")
+        except pymongo_errors.PyMongoError:
+            if mongomock is None:
+                # No mock available; propagate the connection error.
+                raise
+            # Fall back to in-memory MongoDB mock if available.
+            return mongomock.MongoClient()
+        # Connection check succeeded; use the real MongoDB client.
+        return client
+    except pymongo_errors.PyMongoError:
+        if mongomock is None:
+            # Construction failed and no mock is available; propagate error.
+            raise
+        # Fall back to in-memory MongoDB mock if available.
+        return mongomock.MongoClient()
+
+
+client = _create_client()
 db = client['mergington_high']
 activities_collection = db['activities']
 teachers_collection = db['teachers']
