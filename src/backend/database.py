@@ -16,11 +16,27 @@ MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
 
 
 def _create_client():
+    """
+    Create a MongoDB client, falling back to an in-memory mongomock client
+    if the real MongoDB server is unreachable.
+    """
     try:
-        # Create a MongoClient; this does not force an immediate connection.
-        return MongoClient(MONGODB_URI, serverSelectionTimeoutMS=2000)
+        # Create a MongoClient and force an immediate connection check.
+        client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=2000)
+        try:
+            # Trigger server selection / connectivity check.
+            client.admin.command("ping")
+        except pymongo_errors.PyMongoError:
+            if mongomock is None:
+                # No mock available; propagate the connection error.
+                raise
+            # Fall back to in-memory MongoDB mock if available.
+            return mongomock.MongoClient()
+        # Connection check succeeded; use the real MongoDB client.
+        return client
     except pymongo_errors.PyMongoError:
         if mongomock is None:
+            # Construction failed and no mock is available; propagate error.
             raise
         # Fall back to in-memory MongoDB mock if available.
         return mongomock.MongoClient()
