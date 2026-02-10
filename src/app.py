@@ -10,9 +10,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
 import os
 from pathlib import Path
-try:
+if __package__:
     from .backend import routers, database
-except ImportError:
+else:
     # Allow running as a script with "python src/app.py".
     from backend import routers, database
 
